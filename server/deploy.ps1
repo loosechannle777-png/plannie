@@ -6,6 +6,8 @@ $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $root = Split-Path -Parent $PSScriptRoot
 $env:CI = '1'   # wrangler: no interactive questions, use the default answers
+# API token alternative to "wrangler login": put the token alone in server/.cf-token (gitignored)
+if (Test-Path .cf-token) { $env:CLOUDFLARE_API_TOKEN = ([IO.File]::ReadAllText("$PSScriptRoot\.cf-token")).Trim() }
 
 function Invoke-Wrangler([string]$cmdArgs) {
   $text = cmd /c "npx wrangler $cmdArgs 2>&1" | Out-String
@@ -91,6 +93,7 @@ node tools/build_sw.mjs
 Pop-Location
 
 Step 'Health check'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Start-Sleep -Seconds 3
 $h = Invoke-RestMethod -Uri "$api/api/health" -TimeoutSec 20
 if (-not $h.ok) { throw 'Server does not answer' }

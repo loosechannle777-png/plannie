@@ -6,7 +6,7 @@ compatibility_date = "2025-09-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "plannie"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "a75f2877-978b-4c72-bd86-2a170191292e"
 migrations_dir = "migrations"
 
 # check for due reminders every minute (free plan allows this)

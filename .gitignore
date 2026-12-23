@@ -7,3 +7,4 @@ server/.wrangler/
 server/.dev.vars
 server/vapid.json
 server/.secrets*.json
+server/.cf-token
