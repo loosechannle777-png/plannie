@@ -8,6 +8,7 @@ import * as sync from '../sync.js';
 import * as notify from '../notify.js';
 import { reminderLabel } from '../recur.js';
 import { VERSION } from '../config.js';
+import { openProfile, avatarHtml } from '../profile.js';
 
 export const title = () => ({ main: 'ธีม & ตั้งค่า', sub: 'แต่งแพลนนี่ให้เป็นสไตล์เธอ' });
 export const step = d => d;
@@ -33,9 +34,10 @@ function accountCard() {
       </form></div>`;
   }
   const st = sync.getStatus();
-  return `<div class="card acct"><div class="acct-hero">${mascot('happy')}<div><h3>@${esc(s.username)}</h3>
+  const me = settings();
+  return `<div class="card acct"><div class="acct-hero">${avatarHtml(me)}<div><h3>${me.name ? esc(me.name) + ` <small class="muted">@${esc(s.username)}</small>` : '@' + esc(s.username)}</h3>
     <p class="sync-line s-${st.state}">${icon(st.state === 'syncing' ? 'sync' : 'cloud', st.state === 'syncing' ? 'spin' : '')} ${st.state === 'error' || st.state === 'offline' ? esc(st.error) : 'ซิงค์ล่าสุด: ' + ago(st.last)}</p></div></div>
-    <div class="row gap wrap"><button class="btn sm" data-act="syncnow">${icon('sync')} ซิงค์เดี๋ยวนี้</button><button class="btn sm ghost" data-act="devices">${icon('user')} อุปกรณ์</button><button class="btn sm ghost danger" data-act="logout">${icon('logout')} ออกจากระบบ</button></div>
+    <div class="row gap wrap"><button class="btn sm pri" data-act="profile">${icon('user')} โปรไฟล์ & รหัสผ่าน</button><button class="btn sm" data-act="syncnow">${icon('sync')} ซิงค์เดี๋ยวนี้</button><button class="btn sm ghost" data-act="devices">${icon('user')} อุปกรณ์</button><button class="btn sm ghost danger" data-act="logout">${icon('logout')} ออกจากระบบ</button></div>
     <div class="devices" hidden></div></div>`;
 }
 
@@ -117,6 +119,7 @@ export function render(el, d, app) {
       saveSettings({ defaultRem: next }); return;
     }
     const act = b.dataset.act;
+    if (act === 'profile') { openProfile(app); return; }
     if (act === 'notify') { toast(await notify.enable(), stk('f:bell')); app.render(); }
     else if (act === 'ntest') toast(await notify.test(), stk('f:bell'));
     else if (act === 'pushoff') { await notify.disablePush(); toast('ปิดการเตือนตอนปิดแอปแล้ว'); app.render(); }

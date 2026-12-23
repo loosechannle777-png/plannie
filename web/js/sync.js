@@ -123,3 +123,25 @@ export function start() {
   syncNow();
 }
 export const me = () => call('/api/me', {});
+
+// ---- account changes (current password is always required; checked by the server) ----
+function saveSession(p) { session = { ...session, ...p }; localStorage.setItem('plannie.session', JSON.stringify(session)); setStatus({}); }
+// new username and/or new password. Other devices get logged out.
+export async function changeAccount(currentPassword, newUsername, newPassword) {
+  const u = session.username, nu = normUser(newUsername || u);
+  const key = await deriveKey(u, currentPassword);
+  const newKey = await deriveKey(nu, newPassword || currentPassword);
+  const r = await call('/api/account/update', { key, newUsername: nu, newKey });
+  saveSession({ username: r.user.username });
+  return r;
+}
+export const logoutOthers = () => call('/api/account/logout-others', {});
+export async function deleteAccount(password) {
+  const key = await deriveKey(session.username, password);
+  await call('/api/account/delete', { key });
+  session = null;
+  localStorage.removeItem('plannie.session');
+  localStorage.removeItem('plannie.pushOn');
+  store.setMeta('cursor', 0); store.markAllDirty();
+  setStatus({ state: 'off', last: 0, error: '' });
+}

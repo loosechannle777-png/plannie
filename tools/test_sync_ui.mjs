@@ -87,6 +87,46 @@ try {
   await synced(pa); await synced(pb); await pa.ev(`${P}.sync.syncNow()`); await pb.ev(`${P}.sync.syncNow()`);
   check(await waitFor(pa, `(${P}.store.get('day:2027-01-06') || {}).note === 'B offline'`) && await waitFor(pb, `(${P}.store.get('day:2027-01-05') || {}).note === 'A offline'`), 'edits on different days from both devices both survive');
 
+  console.log('profile: nickname, avatar, new password');
+  await pa.goto(APP + '#/settings');
+  await sleep(500);
+  await pa.click('[data-act="profile"]');
+  check(await waitFor(pa, `!!document.querySelector('.sheet .prof')`), 'profile sheet opens from the account card');
+  await pa.click('.sheet .prof [name=nick]'); await pa.type('มะลิ');
+  await pa.click('.sheet [data-p="avatar"]');
+  await waitFor(pa, `!!document.querySelector('.sheet .sp-item[data-ref^="f:"]')`);
+  check(await pa.ev(`!document.querySelector('[data-tab="washi"]')`), 'avatar picker shows image stickers only');
+  await pa.click('.sheet .sp-item[data-ref^="f:"]');
+  check(await waitFor(pa, `(async () => { const s = (${model}).settings(); return s.avatar.startsWith('f:') && document.querySelector('.prof-av img'); })()`), 'avatar picked and shown');
+  const pass2 = 'mochi-5678';
+  await pa.click('.sheet [name=cur]'); await pa.type('wrong-old');
+  await pa.click('.sheet [name=np]'); await pa.type(pass2);
+  await pa.click('.sheet [name=np2]'); await pa.type(pass2);
+  await pa.click('.sheet [data-p="acc"]');
+  check(await waitFor(pa, `(() => { const e = document.querySelector('.sheet [data-acc] .err'); return e && !e.hidden && e.textContent.includes('ไม่ถูกต้อง'); })()`) && await pa.ev(`!!${P}.sync.getSession()`), 'wrong current password: Thai error, still logged in');
+  await pa.ev(`(() => { document.querySelector('.sheet [name=cur]').value = ''; return true; })()`);
+  await pa.click('.sheet [name=cur]'); await pa.type(pass);
+  await sleep(200);
+  await pa.shot(path.join(out, '33_phone_profile.png'));
+  await pa.click('.sheet [data-p="acc"]');
+  check(await waitFor(pa, `document.querySelector('.sheet [name=cur]').value === ''`) && await pa.ev(`!!${P}.sync.getSession()`), 'password changed, this phone stays logged in');
+  await pa.click('.sheet [data-p="done"]');
+  await sleep(400);
+  check(await pa.ev(`document.querySelector('.acct-hero h3').textContent.includes('มะลิ') && !!document.querySelector('.acct-hero .avatar img')`), 'account card shows nickname + avatar');
+  check(await synced(pa), 'profile synced');
+  await pb.ev(`${P}.sync.syncNow().catch(() => {})`);
+  check(await waitFor(pb, `!${P}.sync.getSession()`), 'B was logged out by the password change');
+  await pb.goto(APP + '?fresh2#/settings'); await sleep(600);
+  await fillAuth(pb, user, pass, 'login');
+  await sleep(600);
+  if (await pb.ev(`!!document.querySelector('.sheet [data-v="1"]')`)) await pb.click('.sheet [data-v="1"]');
+  check(await waitFor(pb, `(() => { const e = document.querySelector('[data-auth] .err'); return e && !e.hidden; })()`), 'old password no longer works on B');
+  await pb.goto(APP + '?fresh3#/settings'); await sleep(600);
+  await fillAuth(pb, user, pass2, 'login');
+  await sleep(800);
+  if (await pb.ev(`!!document.querySelector('.sheet [data-v="1"]')`)) await pb.click('.sheet [data-v="1"]');
+  check(await waitFor(pb, `!!${P}.sync.getSession()`) && await waitFor(pb, `(async () => (${model}).settings().name === 'มะลิ')()`), 'B logs in with the new password and gets the nickname');
+
   console.log('wrong password + log out');
   const C = await device({ width: 390, height: 844, mobile: true });
   await C.p.ev(`(async () => { const m = ${model}; m.saveEvent(m.newEvent({ title: 'ของเครื่อง C', date: '2027-02-01', allDay: true })); return true; })()`);
@@ -106,7 +146,7 @@ try {
   await pa.goto(APP + '#/month/' + today);
   await sleep(800);
   await pa.shot(path.join(out, '32_phone_matcha_after_sync.png'));
-  const errs = [...pa.errors, ...pb.errors].filter(e => !/favicon/.test(e));
+  const errs = [...pa.errors, ...pb.errors].filter(e => !/favicon/.test(e) && !/Failed to load resource: .*status of 40[13]/.test(e));
   check(errs.length === 0, 'no JavaScript errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
 } finally {
   pa.close(); pb.close(); A.b.close(); B.b.close(); s.close();

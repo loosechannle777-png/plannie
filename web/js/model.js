@@ -6,7 +6,7 @@ import { HOLIDAYS } from './holidays.js';
 
 export const DEFAULT_SETTINGS = {
   id: 'settings', type: 'set', theme: 'strawberry', pattern: '', font: 'Mali', weekStart: 0, era: 'be',
-  holidays: true, dayColors: true, sound: true, defaultRem: [-15],
+  holidays: true, dayColors: true, sound: true, defaultRem: [-15], name: '', avatar: '',
 };
 export const settings = () => ({ ...DEFAULT_SETTINGS, ...(store.get('settings') || {}) });
 export const saveSettings = fields => store.patch('settings', 'set', { ...settings(), ...fields });

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // End-to-end test against a running local server:
 //   npx wrangler dev --local --test-scheduled --port 8787   (with .dev.vars containing DEV="1")
 //   node test/test_api.mjs
@@ -9,7 +10,7 @@ import { decryptPush, verifyVapid, fakeBrowser } from './test_webpush.mjs';
 
 const API = process.env.API || 'http://127.0.0.1:8787';
 const ORIGIN = 'http://127.0.0.1:5500';
-const DB_ID = '00000000-0000-0000-0000-000000000000';
+const DB_ID = (fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8').match(/database_id\s*=\s*"([^"]+)"/) || [])[1];
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; console.log('  ✓', msg); };
 const rnd = () => crypto.randomBytes(4).toString('hex');
@@ -235,6 +236,40 @@ try {
 
   for (let i = 0; i < 8; i++) await call('/api/login', { username: user, key: newKey() });
   ok((await call('/api/login', { username: user, key })).status === 429, '8 wrong passwords → locked for 10 min (even the right one)');
+
+  console.log('profile / account changes');
+  const pu = 'prof_' + rnd(), pk = newKey();
+  r = await call('/api/signup', { username: pu, key: pk, device: 'Phone', tz: 'Asia/Bangkok' });
+  const p1 = r.token;
+  const p2 = (await call('/api/login', { username: pu, key: pk, device: 'PC' })).token;
+  await call('/api/sync', { cursor: 0, changes: [{ id: 'e_' + rnd(), type: 'ev', kind: 'event', title: 'x', date: '2027-01-04', allDay: true, rem: [], updatedAt: Date.now() }] }, p1);
+  r = await call('/api/account/update', { key: newKey(), newUsername: pu, newKey: newKey() }, p1);
+  ok(r.status === 403, 'wrong current password → 403 (not 401, so the app stays logged in)');
+  ok((await call('/api/sync', { cursor: 0, changes: [] }, p1)).status === 200, '…and the session still works');
+  ok((await call('/api/account/update', { key: pk, newUsername: pu, newKey: 'short' }, p1)).status === 400, 'bad new key → 400');
+  ok((await call('/api/account/update', { key: pk, newUsername: user, newKey: newKey() }, p1)).status === 409, 'taking another user\'s name → 409');
+  const pk2 = newKey();
+  r = await call('/api/account/update', { key: pk, newUsername: pu, newKey: pk2 }, p1);
+  ok(r.status === 200 && r.user.username === pu, 'change password');
+  ok((await call('/api/login', { username: pu, key: pk })).status === 401, 'old password no longer works');
+  ok((await call('/api/sync', { cursor: 0, changes: [] }, p2)).status === 401, 'other device was logged out');
+  r = await call('/api/sync', { cursor: 0, changes: [] }, p1);
+  ok(r.status === 200 && r.docs.length === 1, 'this device stays logged in, data kept');
+  const pu2 = ' NEW_' + pu.toUpperCase() + ' ', pk3 = newKey();
+  r = await call('/api/account/update', { key: pk2, newUsername: pu2, newKey: pk3 }, p1);
+  ok(r.status === 200 && r.user.username === 'new_' + pu, 'change username (normalised) + password');
+  ok((await call('/api/login', { username: pu, key: pk3 })).status === 401, 'old username gone');
+  const p3 = (await call('/api/login', { username: 'new_' + pu, key: pk3, device: 'Tablet' })).token;
+  ok(!!p3, 'login with the new username works');
+  const p4 = (await call('/api/login', { username: 'new_' + pu, key: pk3, device: 'Laptop' })).token;
+  r = await call('/api/account/logout-others', {}, p3);
+  ok(r.ok && (await call('/api/sync', { cursor: 0, changes: [] }, p1)).status === 401 && (await call('/api/sync', { cursor: 0, changes: [] }, p4)).status === 401, 'logout-others ends every other session');
+  ok((await call('/api/me', {}, p3)).devices.length === 1, '…only this device left');
+  ok((await call('/api/account/delete', { key: pk2 }, p3)).status === 403, 'delete with wrong password → 403');
+  r = await call('/api/account/delete', { key: pk3 }, p3);
+  ok(r.ok, 'delete account');
+  ok((await call('/api/login', { username: 'new_' + pu, key: pk3 })).status === 401, 'deleted user cannot log in');
+  ok((await sql("SELECT (SELECT COUNT(*) FROM docs WHERE user_id NOT IN (SELECT id FROM users)) + (SELECT COUNT(*) FROM sessions WHERE user_id NOT IN (SELECT id FROM users)) AS n"))[0].n === 0, 'no orphaned docs/sessions left');
 
   console.log('housekeeping');
   const t7 = new Date(); t7.setUTCMinutes(7, 0, 0);

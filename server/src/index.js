@@ -99,6 +99,21 @@ async function route(req, url, env, ctx) {
       if (r.meta.changes) await updatePushFlags(env, [user.id]);
       return json({ ok: true });
     }
+    case '/api/account/update': return updateAccount(user, b, env);
+    case '/api/account/logout-others': {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(user.id, user.tokenHash),
+        env.DB.prepare('DELETE FROM subs WHERE user_id = ? AND (session IS NULL OR session != ?)').bind(user.id, user.tokenHash),
+      ]);
+      await updatePushFlags(env, [user.id]);
+      return json({ ok: true });
+    }
+    case '/api/account/delete': {
+      await checkPassword(env, user, b.key);
+      await env.DB.batch(['reminders', 'subs', 'docs', 'sessions'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
+        .concat(env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id)));
+      return json({ ok: true });
+    }
     case '/api/push/test': {
       const subs = (await env.DB.prepare('SELECT * FROM subs WHERE user_id = ? LIMIT 10').bind(user.id).all()).results;
       const data = { key: 'test|' + Date.now(), title: 'แพลนนี่มาเตือนแล้วจ้า 🔔', body: 'ถ้าเห็นข้อความนี้ แปลว่าการแจ้งเตือนแม้ปิดแอปใช้ได้แล้ว', icon: env.APP_URL + 'stickers/f/bell.webp', url: env.APP_URL };
@@ -150,6 +165,39 @@ async function login(b, env) {
   }
   await env.DB.prepare(`UPDATE users SET fails = 0, tz = ?, rem_until = CASE WHEN tz = ? THEN rem_until ELSE 0 END WHERE id = ?`).bind(tz, tz, u.id).run();
   return json({ token: await newSession(env, u.id, device), user: { id: u.id, username: u.username } });
+}
+// current password check for account changes. Wrong password = 403 (not 401, which would log the app out).
+async function checkPassword(env, u, key) {
+  key = String(key || '');
+  if (!/^[A-Za-z0-9_-]{43}$/.test(key)) throw new HttpError(400, 'bad key');
+  const now = Date.now();
+  if (u.lock_until > now) throw new HttpError(429, 'too many attempts');
+  if (!sameStr(await sha(u.salt + key), u.hash)) {
+    const fails = u.fails + 1;
+    await env.DB.prepare('UPDATE users SET fails = ?, lock_until = ? WHERE id = ?').bind(fails >= 8 ? 0 : fails, fails >= 8 ? now + 10 * 60000 : 0, u.id).run();
+    throw new HttpError(403, 'wrong password');
+  }
+}
+// change username and/or password; every other device is logged out
+async function updateAccount(user, b, env) {
+  await checkPassword(env, user, b.key);
+  const username = String(b.newUsername || user.username).trim().toLowerCase();
+  const newKey = String(b.newKey || '');
+  if (!/^[a-z0-9_.@-]{3,40}$/.test(username)) throw new HttpError(400, 'bad username');
+  if (!/^[A-Za-z0-9_-]{43}$/.test(newKey)) throw new HttpError(400, 'bad key');
+  const salt = rand(16);
+  try {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET username = ?, salt = ?, hash = ?, fails = 0 WHERE id = ?').bind(username, salt, await sha(salt + newKey), user.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(user.id, user.tokenHash),
+      env.DB.prepare('DELETE FROM subs WHERE user_id = ? AND (session IS NULL OR session != ?)').bind(user.id, user.tokenHash),
+    ]);
+  } catch (e) {
+    if (String(e.message || e).includes('UNIQUE')) throw new HttpError(409, 'username taken');
+    throw e;
+  }
+  await updatePushFlags(env, [user.id]);
+  return json({ ok: true, user: { id: user.id, username } });
 }
 async function authUser(req, env) {
   const m = (req.headers.get('Authorization') || '').match(/^Bearer ([A-Za-z0-9_-]{20,100})$/);
