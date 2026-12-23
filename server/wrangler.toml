@@ -1,0 +1,21 @@
+name = "plannie-api"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Cloudflare D1 database. database_id is filled in by deploy.ps1 after "wrangler d1 create plannie".
+[[d1_databases]]
+binding = "DB"
+database_name = "plannie"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# check for due reminders every minute (free plan allows this)
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+APP_URL = "https://loosechannle777-png.github.io/plannie/"
+ALLOWED_ORIGINS = "https://loosechannle777-png.github.io,http://127.0.0.1:*,http://localhost:*"
+VAPID_SUBJECT = "https://loosechannle777-png.github.io/plannie/"
+VAPID_PUBLIC = "BDKpKGFJGPWQEJ15HEIq9RrBkE_tODNUvhVBPTlmZ4E_HhZATNxhBeRborgh4ZlNnqMaOEDS8sEm8SGNziTqsvc"
+# VAPID_PRIVATE (the "d" of the key in vapid.json) is a secret: deploy.ps1 runs "wrangler secret put VAPID_PRIVATE"

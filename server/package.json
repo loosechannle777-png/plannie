@@ -1,0 +1,16 @@
+{
+  "name": "plannie-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "keys": "node make-keys.mjs",
+    "db:local": "wrangler d1 migrations apply plannie --local",
+    "dev": "wrangler dev --local --test-scheduled --port 8787 --ip 127.0.0.1",
+    "test": "node test/test_webpush.mjs",
+    "test:api": "node test/test_api.mjs",
+    "deploy": "powershell -ExecutionPolicy Bypass -File deploy.ps1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,9 @@
+# scratch files, screenshots, downloads
+_work/
+node_modules/
+*.log
+# local Cloudflare state and SECRETS (never publish these)
+server/.wrangler/
+server/.dev.vars
+server/vapid.json
+server/.secrets*.json
